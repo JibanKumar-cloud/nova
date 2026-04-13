@@ -1,0 +1,45 @@
+# Data (user conversations are private)
+data/users/
+logs/
+data/
+*.sqlite
+*.lock
+
+# Models (too large for git)
+*.pt
+*.bin
+*.safetensors
+*.gguf
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+venv/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+credentials/
+*.json.bak
+
+# Temp
+*.tmp
+*.wav
+*.mp3
+*.deb
+*.log

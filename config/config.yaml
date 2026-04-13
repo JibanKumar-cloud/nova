@@ -1,0 +1,280 @@
+# ═══════════════════════════════════════════════════════════
+# Nova Configuration
+# ═══════════════════════════════════════════════════════════
+
+# Storage mode: "local" (JSON/FAISS on disk) or "prod" (Redis/PostgreSQL)
+mode: "local"
+
+# ─── Model Configuration ───────────────────────────────────
+models:
+  # Brain - reasoning and therapeutic strategy
+  reasoning:
+    name: "./data/models/google_gemma-4-26B-A4B-it-Q4_K_M.gguf"
+    quantization: "4bit"       # "4bit", "8bit", or "none"
+    max_new_tokens: 512
+    temperature: 0.7
+    device: "auto"             # "auto", "cuda", "cpu", "mps"
+
+  # Perception - sees, hears, speaks
+  perception:
+    name: "openbmb/MiniCPM-o-2_6"
+    quantization: "4bit"
+    device: "auto"
+
+  # Embeddings for RAG memory
+  embeddings:
+    name: "sentence-transformers/all-MiniLM-L6-v2"
+    device: "auto"
+
+# ─── Inference Configuration ───────────────────────────────
+# How the reasoning model runs
+inference:
+  backend: "llama_cpp"           # "llama_cpp" (recommended) or "transformers" or "auto"
+  model_path: ""                 # Path to GGUF file (auto-downloads if empty)
+  
+  # llama.cpp settings
+  ctx_size: 32768                # 32K = ~1hr conversation
+  n_gpu_layers: 99               # Offload all layers to GPU
+  host: "127.0.0.1"
+  port: 8081
+  
+  # TurboQuant KV cache compression
+  # Keys at 4-bit: preserves attention routing quality
+  # Values at 3-bit: safe to compress more aggressively
+  cache_type_k: "turbo4"         # "turbo2", "turbo3", "turbo4", "q8_0", or "f16"
+  cache_type_v: "turbo3"         # "turbo2", "turbo3", "turbo4", "q8_0", or "f16"
+  
+  # Memory budget (approximate):
+  #   Q4_K_M model:    ~4.5 GB
+  #   32K TurboQuant:   ~0.3 GB (vs ~2 GB at FP16)
+  #   Total:            ~5 GB  ← fits 8GB GPU
+  
+  # For larger context (128K = ~4hr conversation):
+  #   Set ctx_size: 131072
+  #   KV cache:          ~1.2 GB (vs ~8 GB at FP16)
+  #   Total:             ~6 GB  ← fits 8GB GPU with TurboQuant
+  #   Without TurboQuant: ~12.5 GB ← needs 16GB GPU
+
+# ─── Voice Configuration ───────────────────────────────────
+voice:
+  enabled: true
+  mode: "preset"               # "preset" or "clone"
+  preset: "warm_friend"        # see presets below
+  clone_audio: null             # path to reference audio for cloning
+  
+  # Speech-to-text
+  stt:
+    model: "base"              # "tiny", "base", "small", "medium"
+    language: "en"
+
+  # Text-to-speech emotion parameters (RL adjusts these)
+  emotion:
+    energy_range: [0.2, 1.0]
+    allow_whisper: true
+    allow_laugh: true
+    allow_sigh: true
+    allow_pause: true
+
+  # Voice presets
+  presets:
+    warm_friend:
+      description: "Warm, caring, natural"
+      base_energy: 0.6
+      base_warmth: 0.8
+    energetic_hype:
+      description: "Bright, energetic, expressive"
+      base_energy: 0.85
+      base_warmth: 0.7
+    calm_wise:
+      description: "Calm, thoughtful, measured"
+      base_energy: 0.4
+      base_warmth: 0.9
+    sassy_direct:
+      description: "Bold, sassy, no-nonsense"
+      base_energy: 0.8
+      base_warmth: 0.65
+
+# ─── Vision Configuration ──────────────────────────────────
+vision:
+  enabled: true
+  snapshot_interval: 30        # seconds between auto-snapshots
+  camera_index: 0              # default camera
+  resolution: [640, 480]
+  # When to auto-capture
+  triggers:
+    user_silent_seconds: 10    # capture if user goes quiet
+    on_request: true           # "look at this"
+    periodic: true             # every snapshot_interval seconds
+
+# ─── Personality Configuration ─────────────────────────────
+personality:
+  start_blank: true            # true = evolves from scratch
+  
+  # Safety floors (personality can never go below these)
+  safety_floor:
+    warmth_min: 0.5
+    humor_max_in_crisis: 0.1
+    never_cruel: true
+    soften_on_crisis: true
+    off_limits_default: ["trauma", "grief", "self_harm"]
+
+  # Initial state (only used if start_blank is true)
+  initial_traits:
+    humor: 0.3
+    sarcasm: 0.1
+    pushiness: 0.2
+    warmth: 0.6
+    directness: 0.4
+    energy: 0.5
+    patience: 0.7
+    formality: 0.5
+
+  # Evolution parameters
+  evolution:
+    learning_rate: 0.01        # how fast personality shifts
+    momentum: 0.9              # resistance to sudden changes
+    update_frequency: 1        # update after every N sessions
+
+# ─── RL Configuration ──────────────────────────────────────
+rl:
+  algorithm: "ppo"             # "ppo" or "contextual_bandit"
+  
+  # State space dimensions
+  state_dim: 128               # latent state representation
+  action_dim: 32               # intervention action space
+  
+  # PPO hyperparameters
+  ppo:
+    learning_rate: 0.0003
+    gamma: 0.99                # discount factor
+    gae_lambda: 0.95
+    clip_range: 0.2
+    n_epochs: 10
+    batch_size: 64
+    buffer_size: 10000
+  
+  # Reward weights
+  reward:
+    engagement: 0.3            # did user keep talking?
+    mood_improvement: 0.25     # did mood trajectory improve?
+    action_completion: 0.2     # did user follow through?
+    session_length: 0.1        # appropriate session length
+    safety_penalty: -1.0       # penalty for safety violations
+    user_satisfaction: 0.15    # explicit feedback
+
+  # Simulated environment for offline training
+  simulation:
+    num_episodes: 1000
+    max_steps_per_episode: 50
+    user_archetypes: 10        # number of simulated user types
+
+# ─── Memory Configuration ─────────────────────────────────
+memory:
+  # FAISS index settings
+  faiss:
+    embedding_dim: 384         # matches all-MiniLM-L6-v2
+    index_type: "flat"         # "flat" or "ivf"
+    similarity_threshold: 0.45
+    max_results: 5
+
+  # Session summarization
+  session:
+    auto_summarize: true
+    max_raw_messages: 100      # keep last N raw messages
+    summary_model: "reasoning" # use reasoning model to summarize
+
+  # Conversation context window
+  context:
+    max_messages: 20           # messages in active context
+    include_memory_results: 3  # RAG results per query
+
+# ─── Permissions Configuration ─────────────────────────────
+permissions:
+  # Tier 1: Always ask every time
+  always_ask:
+    - "phone_call"
+    - "send_text"
+    - "send_email"
+    - "send_whatsapp"
+    - "book_appointment"
+    - "cancel_appointment"
+    - "spend_money"
+    - "contact_person"
+  
+  # Tier 2: Ask once, remember preference
+  ask_once:
+    - "set_alarm"
+    - "set_reminder"
+    - "add_calendar_event"
+    - "play_music"
+    - "web_search"
+  
+  # Tier 3: No permission needed
+  automatic:
+    - "store_memory"
+    - "update_mood_profile"
+    - "rl_policy_update"
+    - "emotion_analysis"
+    - "personality_evolution"
+
+  # Emergency settings
+  emergency:
+    contact: null              # user sets during onboarding
+    auto_contact_enabled: false # user explicitly opts in
+    require_confirmation: true  # even in emergency, try to ask
+
+  # Action logging
+  log_all_actions: true
+
+# ─── Tool Agent Configuration ──────────────────────────────
+tools:
+  email:
+    enabled: false
+    provider: "gmail"          # "gmail" or "smtp"
+    credentials_path: null
+  
+  calendar:
+    enabled: false
+    provider: "google_calendar"
+    credentials_path: null
+  
+  messaging:
+    enabled: false
+    provider: "twilio"
+    account_sid: null
+    auth_token: null
+    from_number: null
+  
+  calls:
+    enabled: false
+    provider: "twilio"
+
+# ─── Local Storage Configuration ───────────────────────────
+local:
+  storage_path: "./data"
+  users_dir: "users"
+  backup_enabled: true
+  backup_interval_hours: 24
+
+# ─── Production Storage Configuration ─────────────────────
+prod:
+  redis_url: "redis://localhost:6379/0"
+  postgres_url: "postgresql://nova:password@localhost:5432/nova"
+  celery_broker: "amqp://guest:guest@localhost:5672//"
+  faiss_server: null
+
+# ─── API Configuration ────────────────────────────────────
+api:
+  host: "0.0.0.0"
+  port: 8000
+  cors_origins: ["*"]
+  max_connections: 100
+
+# ─── Logging Configuration ─────────────────────────────────
+logging:
+  level: "INFO"                # "DEBUG", "INFO", "WARNING", "ERROR"
+  log_file: "./logs/nova.log"
+  log_agent_decisions: true
+  log_rl_actions: true
+  log_permissions: true
+  trace_llm_calls: true
